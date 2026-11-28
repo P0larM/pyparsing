@@ -2486,32 +2486,47 @@ class ParserElement(ABC):
         comment = typing.cast(ParserElement, comment)
         if file is None:
             file = sys.stdout
-        print_ = file.write
+        write_output = file.write
 
         result: Union[ParseResults, Exception]
-        allResults: list[tuple[str, Union[ParseResults, Exception]]] = []
+        all_results: list[tuple[str, Union[ParseResults, Exception]]] = []
         comments: list[str] = []
         success = True
-        NL = Literal(r"\n").add_parse_action(replace_with("\n")).ignore(quoted_string)
+        escaped_newline = (
+            Literal(r"\n").add_parse_action(replace_with("\n")).ignore(quoted_string)
+        )
         BOM = "\ufeff"
-        nlstr = "\n"
-        for t in tests:
-            if comment_specified and comment.matches(t, False) or comments and not t:
+        newline = "\n"
+        for test_string in tests:
+            if (
+                comment_specified
+                and comment.matches(test_string, False)
+                or comments
+                and not test_string
+            ):
                 comments.append(
-                    pyparsing_test.with_line_numbers(t) if with_line_numbers else t
+                    pyparsing_test.with_line_numbers(test_string)
+                    if with_line_numbers
+                    else test_string
                 )
                 continue
-            if not t:
+            if not test_string:
                 continue
             out = [
-                f"{nlstr}{nlstr.join(comments) if comments else ''}",
-                pyparsing_test.with_line_numbers(t) if with_line_numbers else t,
+                f"{newline}{newline.join(comments) if comments else ''}",
+                (
+                    pyparsing_test.with_line_numbers(test_string)
+                    if with_line_numbers
+                    else test_string
+                ),
             ]
             comments.clear()
             try:
                 # convert newline marks to actual newlines, and strip leading BOM if present
-                t = NL.transform_string(t.lstrip(BOM))
-                result = self.parse_string(t, parse_all=parse_all)
+                test_string = escaped_newline.transform_string(
+                    test_string.lstrip(BOM)
+                )
+                result = self.parse_string(test_string, parse_all=parse_all)
             except ParseBaseException as pe:
                 fatal = "(FATAL) " if isinstance(pe, ParseFatalException) else ""
                 out.append(pe.explain())
@@ -2541,7 +2556,7 @@ class ParserElement(ABC):
                 success = success and not failureTests
                 if postParse is not None:
                     try:
-                        pp_value = postParse(t, result)
+                        pp_value = postParse(test_string, result)
                         if pp_value is not None:
                             if isinstance(pp_value, ParseResults):
                                 out.append(pp_value.dump())
@@ -2559,11 +2574,11 @@ class ParserElement(ABC):
             out.append("")
 
             if printResults:
-                print_("\n".join(out))
+                write_output("\n".join(out))
 
-            allResults.append((t, result))
+            all_results.append((test_string, result))
 
-        return success, allResults
+        return success, all_results
 
     def create_diagram(
         self,
