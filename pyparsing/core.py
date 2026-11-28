@@ -2474,10 +2474,7 @@ class ParserElement(ABC):
         printResults = printResults and print_results
         failureTests = failureTests or failure_tests
         postParse = postParse or post_parse
-        if isinstance(tests, str_type):
-            tests = typing.cast(str, tests)
-            line_strip = type(tests).strip
-            tests = [line_strip(test_line) for test_line in tests.rstrip().splitlines()]
+        tests = self._split_test_lines(tests)
         comment_specified = comment is not None
         if comment_specified:
             if isinstance(comment, str_type):
@@ -2528,26 +2525,11 @@ class ParserElement(ABC):
                 )
                 result = self.parse_string(test_string, parse_all=parse_all)
             except ParseBaseException as pe:
-                fatal = "(FATAL) " if isinstance(pe, ParseFatalException) else ""
-                out.append(pe.explain())
-                out.append(f"FAIL: {fatal}{pe}")
-                if ParserElement.verbose_stacktrace:
-                    out.extend(traceback.format_tb(pe.__traceback__))
+                out.extend(self._describe_parse_failure(pe))
                 success = success and failureTests
                 result = pe
             except Exception as exc:
-                tag = "FAIL-EXCEPTION"
-
-                # see if this exception was raised in a parse action
-                tb = exc.__traceback__
-                it = iter(traceback.walk_tb(tb))
-                for f, line in it:
-                    if (f.f_code.co_filename, line) == pa_call_line_synth:
-                        next_f = next(it)[0]
-                        tag += f" (raised in parse action {next_f.f_code.co_name!r})"
-                        break
-
-                out.append(f"{tag}: {type(exc).__name__}: {exc}")
+                out.append(self._describe_unexpected_exception(exc))
                 if ParserElement.verbose_stacktrace:
                     out.extend(traceback.format_tb(exc.__traceback__))
                 success = success and failureTests
@@ -2555,20 +2537,11 @@ class ParserElement(ABC):
             else:
                 success = success and not failureTests
                 if postParse is not None:
-                    try:
-                        pp_value = postParse(test_string, result)
-                        if pp_value is not None:
-                            if isinstance(pp_value, ParseResults):
-                                out.append(pp_value.dump())
-                            else:
-                                out.append(str(pp_value))
-                        else:
-                            out.append(result.dump())
-                    except Exception as e:
-                        out.append(result.dump(full=fullDump))
-                        out.append(
-                            f"{postParse.__name__} failed: {type(e).__name__}: {e}"
+                    out.extend(
+                        self._format_post_parse_output(
+                            postParse, test_string, result, fullDump
                         )
+                    )
                 else:
                     out.append(result.dump(full=fullDump))
             out.append("")
@@ -2579,6 +2552,73 @@ class ParserElement(ABC):
             all_results.append((test_string, result))
 
         return success, all_results
+
+    @staticmethod
+    def _split_test_lines(tests: Union[str, list[str]]) -> list[str]:
+        """
+        Return ``tests`` as a list of stripped test strings, splitting a
+        multiline string into one test per line.
+        """
+        if isinstance(tests, str_type):
+            tests = typing.cast(str, tests)
+            line_strip = type(tests).strip
+            return [line_strip(test_line) for test_line in tests.rstrip().splitlines()]
+        return typing.cast(list[str], tests)
+
+    @staticmethod
+    def _describe_parse_failure(pe: ParseBaseException) -> list[str]:
+        """
+        Return the output lines for a test that raised a parse exception: the
+        explanation, the ``FAIL`` line and, if enabled, the stack trace.
+        """
+        fatal = "(FATAL) " if isinstance(pe, ParseFatalException) else ""
+        lines = [pe.explain(), f"FAIL: {fatal}{pe}"]
+        if ParserElement.verbose_stacktrace:
+            lines.extend(traceback.format_tb(pe.__traceback__))
+        return lines
+
+    @staticmethod
+    def _describe_unexpected_exception(exc: Exception) -> str:
+        """
+        Return the ``FAIL-EXCEPTION`` output line for an unexpected exception
+        raised while running a test, naming the parse action that raised it, if any.
+        """
+        tag = "FAIL-EXCEPTION"
+
+        # see if this exception was raised in a parse action
+        tb = exc.__traceback__
+        it = iter(traceback.walk_tb(tb))
+        for f, line in it:
+            if (f.f_code.co_filename, line) == pa_call_line_synth:
+                next_f = next(it)[0]
+                tag += f" (raised in parse action {next_f.f_code.co_name!r})"
+                break
+
+        return f"{tag}: {type(exc).__name__}: {exc}"
+
+    @staticmethod
+    def _format_post_parse_output(
+        post_parse: Callable[[str, ParseResults], typing.Optional[str]],
+        test_string: str,
+        result: ParseResults,
+        full_dump: bool,
+    ) -> list[str]:
+        """
+        Return the output lines for a successfully parsed test when a
+        ``post_parse`` callback was given to :meth:`run_tests`.
+        """
+        try:
+            pp_value = post_parse(test_string, result)
+            if pp_value is None:
+                return [result.dump()]
+            if isinstance(pp_value, ParseResults):
+                return [pp_value.dump()]
+            return [str(pp_value)]
+        except Exception as e:
+            return [
+                result.dump(full=full_dump),
+                f"{post_parse.__name__} failed: {type(e).__name__}: {e}",
+            ]
 
     def create_diagram(
         self,
