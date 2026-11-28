@@ -2495,12 +2495,9 @@ class ParserElement(ABC):
         BOM = "\ufeff"
         newline = "\n"
         for test_string in tests:
-            if (
-                comment_specified
-                and comment.matches(test_string, False)
-                or comments
-                and not test_string
-            ):
+            is_comment_line = comment_specified and comment.matches(test_string, False)
+            is_blank_line_after_comment = bool(comments) and not test_string
+            if is_comment_line or is_blank_line_after_comment:
                 comments.append(
                     pyparsing_test.with_line_numbers(test_string)
                     if with_line_numbers
