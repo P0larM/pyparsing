@@ -184,6 +184,30 @@ def enable_all_warnings() -> None:
 del __config_flags
 
 
+def _is_ignore_warning_action(w_action: str) -> bool:
+    """Return True if a ``-W`` warning action is ``ignore`` (or an abbreviation)."""
+    return w_action.lower().startswith("i")
+
+
+def _enables_pyparsing_warnings(
+    w_message: str, w_category: str, w_module: str
+) -> bool:
+    """
+    Return True if a non-ignore ``-W`` option should turn on pyparsing's warnings:
+    either the option has no message/category/module filter, or it names pyparsing.
+    """
+    has_no_filter = not (w_message or w_category or w_module)
+    return has_no_filter or w_module == "pyparsing"
+
+
+def _ignores_pyparsing_warnings(w_module: str) -> bool:
+    """
+    Return True if an ignore ``-W`` option applies to pyparsing: either it names
+    the pyparsing module or it applies to all modules.
+    """
+    return w_module in ("pyparsing", "")
+
+
 def _should_enable_warnings(
     cmd_line_warn_options: typing.Iterable[str], warn_env_var: typing.Optional[str]
 ) -> bool:
@@ -192,12 +216,11 @@ def _should_enable_warnings(
         w_action, w_message, w_category, w_module, w_line = (warn_opt + "::::").split(
             ":"
         )[:5]
-        if not w_action.lower().startswith("i") and (
-            not (w_message or w_category or w_module) or w_module == "pyparsing"
-        ):
+        if _is_ignore_warning_action(w_action):
+            if _ignores_pyparsing_warnings(w_module):
+                enable = False
+        elif _enables_pyparsing_warnings(w_message, w_category, w_module):
             enable = True
-        elif w_action.lower().startswith("i") and w_module in ("pyparsing", ""):
-            enable = False
     return enable
 
 
