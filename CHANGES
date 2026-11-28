@@ -34,6 +34,13 @@ Version 3.3.3 - in development
 
 - Added support for Python 3.15.
 
+- Internal refactoring with no change in behavior: `ParserElement.run_tests`
+  was split into smaller helper methods with clearer local variable names, and
+  the `-W` option handling in `_should_enable_warnings` was decomposed into
+  named predicates. Added tests for `run_tests` output of `post_parse`
+  callbacks and of exceptions raised in parse actions. Also added build and
+  test instructions to the README.
+
 - Fixed `expr[0, 1]` with a results name returning a list instead of a
   scalar, and setting the name to `[]` when nothing matched. A single optional
   repetition is built as `Opt` again. Fixes Issue #674, PR #682 submitted by

@@ -70,6 +70,31 @@ the AI to access them programmatically after installing pyparsing, either from t
 ``import pyparsing; pyparsing.show_best_practices()``.
 
 
+Building and Testing from Source
+================================
+
+pyparsing is pure Python and has no runtime dependencies. You need Python 3.9
+or later and ``git``. These steps work on Linux, macOS and Windows::
+
+    git clone https://github.com/pyparsing/pyparsing.git   # or the URL of your fork
+    cd pyparsing
+
+    # optional but recommended: use a virtual environment
+    python -m venv venv
+    source venv/bin/activate          # Windows: venv\Scripts\activate
+
+    # install pyparsing in editable mode, with the extras the test suite uses
+    python -m pip install -e ".[diagrams]" pytest matplotlib
+
+    # run the unit tests (the same command that tox runs)
+    python -m pytest tests examples/tiny/tests
+
+The test run should finish with every test passing (a few are skipped on some
+Python versions). To build the wheel and source distribution into ``dist/``,
+run ``python -m pip install build`` and then ``python -m build``; see
+`BUILDING.md <BUILDING.md>`__ for details. To run the full test matrix,
+including the doctests and the ``mypy`` check, install ``tox`` and run ``tox``.
+
 License
 =======
 
